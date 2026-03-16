@@ -6,9 +6,15 @@ import { sendServerChanNotification, formatDailyArticlesPush } from '@/lib/push'
 const CRON_SECRET = process.env.CRON_SECRET || 'designflow_secure_trigger_2026';
 
 export async function GET(request: NextRequest) {
-  // Verify cron job authorization
+  // Verify cron job authorization - check both Authorization header AND query parameter
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${CRON_SECRET}`) {
+  const querySecret = request.nextUrl.searchParams.get('secret');
+
+  const isAuthorized =
+    authHeader === `Bearer ${CRON_SECRET}` ||
+    querySecret === CRON_SECRET;
+
+  if (!isAuthorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -126,5 +132,20 @@ export async function GET(request: NextRequest) {
 
 // Also allow POST for manual triggering
 export async function POST(request: NextRequest) {
+  // For POST, also check body secret if query param not provided
+  const querySecret = request.nextUrl.searchParams.get('secret');
+  if (querySecret !== CRON_SECRET) {
+    try {
+      const body = await request.json();
+      if (body?.secret !== CRON_SECRET) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    } catch {
+      // If no body, check query param
+      if (!querySecret) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      }
+    }
+  }
   return GET(request);
 }
